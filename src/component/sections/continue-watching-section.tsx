@@ -21,6 +21,8 @@ type DbItem = {
   source: string
 }
 
+const CONTINUE_LIMIT = 15
+
 interface ContinueWatchingSkeletonProps {
   count?: number
 }
@@ -119,11 +121,11 @@ export default function ContinueWatchingSection() {
     queryFn: async () => {
       const res = await fetch('/api/history')
       if (res.status === 401) {
-        return getWatchingInProgress().slice(0, 20)
+        return getWatchingInProgress().slice(0, CONTINUE_LIMIT)
       }
       const json = await res.json()
       if (!json || !json.data) {
-        return getWatchingInProgress().slice(0, 20)
+        return getWatchingInProgress().slice(0, CONTINUE_LIMIT)
       }
       const dbItems: WatchingItem[] = (json.data as DbItem[])
         .map(d =>
@@ -139,7 +141,7 @@ export default function ContinueWatchingSection() {
         )
         .filter((item): item is WatchingItem => item !== null)
       const merged = dbItems.length > 0 ? dbItems : getWatchingInProgress()
-      return merged.slice(0, 20)
+      return merged.slice(0, CONTINUE_LIMIT)
     }
   })
 
@@ -177,11 +179,17 @@ export default function ContinueWatchingSection() {
   return (
     <div className='px-5 sm:px-10 pt-8 pb-2'>
       {/* Section header */}
-      <div className='max-w-[1400px] mx-auto flex items-end justify-between mb-5'>
+      <div className='max-w-[1400px] mx-auto flex items-end justify-between mb-5 gap-4'>
         <h2 className='text-2xl sm:text-3xl font-black tracking-tight text-white flex items-center gap-3'>
           <span className='c-marker' />
           Đang xem dở
         </h2>
+        <Link
+          href='/profile/history'
+          className='text-sm text-white/50 hover:text-[var(--c-cyan)] transition-colors duration-200 cursor-pointer shrink-0'
+        >
+          Xem tất cả ›
+        </Link>
       </div>
 
       {/* Scrollable row */}
