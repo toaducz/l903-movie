@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import { getMovieDetail } from '@/services/movie-service'
@@ -44,6 +44,7 @@ export default function WatchPage() {
   const [iframeLoading, setIframeLoading] = useState(true)
   const [autoplayCountdown, setAutoplayCountdown] = useState<number | null>(null)
   const [showDownloadModal, setShowDownloadModal] = useState(false)
+  const autoSavedEpRef = useRef<string | null>(null)
   // Tỉ lệ đã xem của tập hiện tại khi đã qua 90% (chỉ player riêng báo về) — cho banner "Xem xong rồi?"
   const [watchRatio, setWatchRatio] = useState(0)
 
@@ -120,6 +121,31 @@ export default function WatchPage() {
       watchRatio > FINISH_THRESHOLD
   )
 
+  const persistEpisodeHistory = (epName: string) => {
+    if (!data?.movie?.slug) return
+    const historyPayload = {
+      name: data.movie.name ?? '',
+      image: data.movie.poster_url ?? '',
+      slug: data.movie.slug,
+      episodeName: epName,
+      source
+    }
+    saveViewHistory(historyPayload)
+    if (user) {
+      fetch('/api/history', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          slug: historyPayload.slug,
+          name: historyPayload.name,
+          image: historyPayload.image,
+          episode_name: epName,
+          source
+        })
+      })
+    }
+  }
+
   // Khôi phục tập đang xem từ URL khi data đã tải
   useEffect(() => {
     if (!data) return
@@ -132,19 +158,29 @@ export default function WatchPage() {
         return
       }
     }
-    if (isWatching && !selectedEpisode && allEps[0]) {
-      setSelectedEpisode(allEps[0].link_embed)
-      setUseBackup(allEps[0].link_m3u8)
+    if (isWatching && !epParam && allEps[0]) {
+      if (!selectedEpisode) {
+        setSelectedEpisode(allEps[0].link_embed)
+        setUseBackup(allEps[0].link_m3u8)
+      }
+      // Ghi nhận tập mặc định (vd: bấm "Xem ngay" từ Hero trên nguồn iframe không có onProgress)
+      const autoKey = `${data.movie?.slug ?? ''}_${source}_${allEps[0].name}_${user?.id ?? 'guest'}`
+      if (autoSavedEpRef.current !== autoKey && data.movie?.slug) {
+        autoSavedEpRef.current = autoKey
+        persistEpisodeHistory(allEps[0].name)
+      }
     }
-  }, [data, isWatching, epParam])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, isWatching, epParam, user, source])
 
-  // Tự động chọn tập 1 khi data được tải và đang ở chế độ xem phim
+  // Lưu lịch sử mở trang chi tiết (giữ nguyên episodeName cũ nếu chưa chọn tập mới)
   useEffect(() => {
+    if (!data?.movie?.slug) return
     saveViewHistory({
-      name: data?.movie?.name ?? '',
-      image: data?.movie?.poster_url ?? '',
-      slug: data?.movie?.slug ?? '',
-      source: source
+      name: data.movie.name ?? '',
+      image: data.movie.poster_url ?? '',
+      slug: data.movie.slug,
+      source
     })
   }, [data, source])
 
@@ -165,12 +201,7 @@ export default function WatchPage() {
         params.set('ep', nextEp.name)
         params.delete('t')
         router.replace(`?${params.toString()}`)
-        saveViewHistory({
-          name: data?.movie?.name ?? '',
-          image: data?.movie?.poster_url ?? '',
-          slug: data?.movie?.slug ?? '',
-          episodeName: nextEp.name
-        })
+        persistEpisodeHistory(nextEp.name)
         window.scrollTo({ top: 0, behavior: 'smooth' })
       }
       setAutoplayCountdown(null)
@@ -237,27 +268,7 @@ export default function WatchPage() {
       params.set('ep', epName)
       params.delete('t')
       router.replace(`?${params.toString()}`)
-      const historyPayload = {
-        name: data?.movie?.name ?? '',
-        image: data?.movie?.poster_url ?? '',
-        slug: data?.movie?.slug ?? '',
-        episodeName: epName,
-        source: source
-      }
-      saveViewHistory(historyPayload)
-      if (user) {
-        fetch('/api/history', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            slug: historyPayload.slug,
-            name: historyPayload.name,
-            image: historyPayload.image,
-            episode_name: epName,
-            source
-          })
-        })
-      }
+      persistEpisodeHistory(epName)
     }
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }

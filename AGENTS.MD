@@ -77,3 +77,20 @@ Dọn dẹp sự lộn xộn trong source code, chuyển đổi sang Clean Layer
 6. **Kiểm tra và xác thực (Verification):**
    - Đã chạy `pnpm build` thành công 100% (exit code 0), compile 38 static/dynamic routes sạch sẽ không có lỗi TypeScript hay build.
 
+---
+
+## Cập nhật Đang xem dở đa nguồn (2026-12-15)
+
+### Mục tiêu:
+Cho phép `ContinueWatchingSection` trên trang chủ hiển thị phim đang xem từ mọi nguồn (`vsmov`, `nguonc`, `kkphim`, `ophim`), không còn bị lọc mất các nguồn iframe không đo được `progress`/`duration`.
+
+### Thay đổi chính:
+1. [src/utils/local-storage.ts](file:///d:/Personal%20Project/L903-Movie/src/utils/local-storage.ts):
+   - Đổi `WatchingItem.percent` thành `number | null` và tách helper dùng chung `toWatchingItem`: có `duration > 0` thì giữ rule lọc `Full`/`Tập 1` (`progress > 30`) và tính `percent`; `duration <= 0` chỉ cần có `episodeName` là giữ lại (`percent: null`).
+   - `saveViewHistory` và `removeFromViewHistory` khóa theo `(slug, source)` và giữ lại `episodeName` cũ nếu lần mở trang chi tiết chưa chọn tập.
+2. [src/component/sections/continue-watching-section.tsx](file:///d:/Personal%20Project/L903-Movie/src/component/sections/continue-watching-section.tsx):
+   - Dùng `toWatchingItem` cho dữ liệu `/api/history`.
+   - Khi `item.percent === null`, ẩn badge `%` và thanh progress bar; chỉ truyền query `t` khi `item.progress > 0`.
+3. [src/app/detail-movie/[slug]/page.tsx](file:///d:/Personal%20Project/L903-Movie/src/app/detail-movie/%5Bslug%5D/page.tsx):
+   - Gom logic lưu lịch sử tập vào `persistEpisodeHistory` và ghi nhận tập đầu khi mở `?watch=1` không kèm `ep` (ví dụ bấm "Xem ngay" từ Hero trên nguồn iframe).
+

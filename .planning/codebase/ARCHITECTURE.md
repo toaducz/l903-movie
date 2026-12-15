@@ -83,6 +83,11 @@
    - Nút ⋯ (`WatchedActionSheet`) và dòng ghi chú bảo mật ở header không hiển thị.
    - Hover vào card chỉ kích hoạt hiệu ứng nghiêng poster và nhấp để mở trang chi tiết phim.
 
+**Đang xem dở (`ContinueWatchingSection`) đa nguồn:**
+1. **Nguồn có player riêng (`kkphim` / `m3u8`):** `VideoPlayer` gửi `progress` + `duration` định kỳ lên `/api/history` và `localStorage`. `toWatchingItem` (`src/utils/local-storage.ts`) áp dụng lọc nhiễu `Full` / `Tập 1` (`progress > 30`), tính `percent`, hiển thị badge `%` và thanh tiến độ.
+2. **Nguồn phát iframe (`vsmov`, `nguonc` embed, link dự phòng):** Không có `onProgress` nên `progress = 0, duration = 0`. Chỉ cần có `episode_name` (lưu qua `persistEpisodeHistory` khi chọn tập, auto-play hoặc mở `?watch=1` mặc định tập đầu), `toWatchingItem` trả về `percent: null`; card ẩn badge `%` / thanh tiến độ và chỉ hiển thị `SourceBadge` + tên tập.
+3. **Tách trùng theo `(slug, source)`:** `saveViewHistory` và `removeFromViewHistory` trong `localStorage` khớp khóa `(slug, source)` đồng bộ với `watch_history` trên Supabase, đồng thời giữ lại `episodeName` cũ khi mở lại trang chi tiết chưa chọn tập.
+
 ---
 
 *Architecture analysis updated: 2026-10-14*

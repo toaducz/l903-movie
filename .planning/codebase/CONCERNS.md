@@ -37,6 +37,12 @@
   - **Tab Đã xem xong! của người khác:** Ẩn triệt để toàn bộ các nút thao tác chỉnh sửa/xoá (overlay `.dx-wc-ov`, nút "Sửa điểm", "Xoá", "Chấm nhanh", nút ⋯ trên mobile và dòng nhắc nhở khóa ở header) khi người xem không phải chính chủ (`!isOwner`).
   - Khi hover vào poster của người khác, chỉ kích hoạt hiệu ứng nghiêng card tự nhiên và điều hướng tới trang chi tiết phim khi click, không gây hiểu lầm là có quyền sửa/xóa.
 
+**Hàng "Đang xem dở" (ContinueWatchingSection) hỗ trợ đa nguồn không có progress:**
+- Đã giải quyết (2026-12-15):
+  - Trước đây `ContinueWatchingSection` và `getWatchingInProgress` lọc cứng `duration > 0` và `progress > 30 || !isMovie`, khiến các nguồn phát qua `<iframe>` (như `vsmov`, `nguonc` embed, hoặc link dự phòng) bị loại hoàn toàn dù đã lưu `episode_name`.
+  - Chuẩn hóa qua helper dùng chung `toWatchingItem` (`src/utils/local-storage.ts`): nếu `duration > 0` giữ nguyên ngưỡng chống nhiễu và tính `percent`; nếu `duration <= 0` chỉ cần có `episode_name` là giữ lại (`percent: null`, ẩn badge `%` và thanh progress trên card).
+  - Bổ sung lưu `episode_name` khi vào `?watch=1` mặc định tập đầu (không có `ep` trên URL) và bảo toàn `episodeName` / tách trùng theo `(slug, source)` trong `saveViewHistory`.
+
 ## Performance & Caching
 
 **TanStack Query Invalidation:**

@@ -9,7 +9,29 @@ type Movie = {
 export type WatchingItem = Movie & {
   progress: number
   duration: number
-  percent: number
+  percent: number | null
+}
+
+type WatchingSource = Movie & {
+  progress?: number
+  duration?: number
+}
+
+/** Chuẩn hóa mục lịch sử thành item "Đang xem dở"; nguồn không đo được duration vẫn giữ nếu có episodeName. */
+export function toWatchingItem(item: WatchingSource, options?: { maxPercent?: number }): WatchingItem | null {
+  if (!item.episodeName) return null
+  const progress = item.progress ?? 0
+  const duration = item.duration ?? 0
+
+  if (duration > 0) {
+    const isMovie = item.episodeName.toLowerCase() === 'full' || /^tập\s*0?1$/i.test(item.episodeName)
+    if (progress <= 30 && isMovie) return null
+    const percent = Math.min(Math.round((progress / duration) * 100), 99)
+    if (options?.maxPercent !== undefined && percent >= options.maxPercent) return null
+    return { ...item, progress, duration, percent }
+  }
+
+  return { ...item, progress, duration, percent: null }
 }
 
 const STORAGE_KEY = 'viewHistory'
@@ -42,11 +64,17 @@ export function saveViewHistory(movie: Movie) {
     console.error('Parse history failed', e)
   }
 
-  // xóa trùng
-  history = history.filter(item => item.data.slug !== movie.slug)
+  // Xóa trùng theo (slug, source) và giữ lại episodeName cũ nếu lần mở trang chi tiết chưa chọn tập
+  const existing = history.find(
+    item => item.data.slug === movie.slug && (item.data.source ?? '') === (movie.source ?? '')
+  )
+  history = history.filter(
+    item => !(item.data.slug === movie.slug && (item.data.source ?? '') === (movie.source ?? ''))
+  )
 
   // thêm lại
-  history.unshift({ data: movie, expireAt })
+  const mergedMovie = movie.episodeName ? movie : { ...movie, episodeName: existing?.data.episodeName }
+  history.unshift({ data: mergedMovie, expireAt })
 
   // 50 cái
   if (history.length > 50) {
@@ -103,30 +131,31 @@ export function getWatchingInProgress(): WatchingItem[] {
   for (const movie of history) {
     if (!movie.episodeName) continue
     const key = `${movie.slug}_${movie.episodeName}`
-    const progress = getWatchProgress(key)
-    const duration = getWatchDuration(key)
-
-    // Nếu là tập 2 trở đi của phim bộ thì luôn hiện dù xem < 30s
-    const isMovie = movie.episodeName.toLowerCase() === 'full' || /^tập\s*0?1$/i.test(movie.episodeName)
-
-    if ((progress > 30 || !isMovie) && duration > 0) {
-      const percent = Math.min(Math.round((progress / duration) * 100), 99)
-      if (percent < 95) {
-        result.push({ ...movie, progress, duration, percent })
-      }
-    }
+    const item = toWatchingItem(
+      {
+        ...movie,
+        progress: getWatchProgress(key),
+        duration: getWatchDuration(key)
+      },
+      { maxPercent: 95 }
+    )
+    if (item) result.push(item)
   }
 
   return result
 }
 
-export function removeFromViewHistory(slug: string, episodeName?: string) {
+export function removeFromViewHistory(slug: string, episodeName?: string, source?: string) {
   if (typeof window === 'undefined') return
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
     if (stored) {
       const history: { data: Movie; expireAt: number }[] = JSON.parse(stored)
-      const next = history.filter(item => item.data?.slug !== slug)
+      const next = history.filter(item =>
+        source
+          ? !(item.data?.slug === slug && (item.data?.source ?? '') === source)
+          : item.data?.slug !== slug
+      )
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
     }
   } catch (e) {

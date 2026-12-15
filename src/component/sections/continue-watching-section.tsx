@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { getWatchingInProgress, removeFromViewHistory, WatchingItem } from '@/utils/local-storage'
+import { getWatchingInProgress, removeFromViewHistory, toWatchingItem, WatchingItem } from '@/utils/local-storage'
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import SourceBadge from '@/component/item/source-badge'
@@ -95,7 +95,7 @@ export default function ContinueWatchingSection() {
     const isSame = (x: WatchingItem) => x.slug === item.slug && x.source === item.source
     // Ẩn ngay trên UI, xóa cả localStorage để không bị fallback hiện lại
     queryClient.setQueryData<WatchingItem[]>(['continue_watching'], prev => (prev ?? []).filter(x => !isSame(x)))
-    removeFromViewHistory(item.slug, item.episodeName)
+    removeFromViewHistory(item.slug, item.episodeName, item.source)
 
     const params = new URLSearchParams({ slug: item.slug })
     if (item.source) params.set('source', item.source)
@@ -125,16 +125,19 @@ export default function ContinueWatchingSection() {
       if (!json || !json.data) {
         return getWatchingInProgress().slice(0, 20)
       }
-      const dbItems: WatchingItem[] = json.data
-        .filter((d: DbItem) => {
-          if (!d.episode_name || d.duration <= 0) return false
-          const isMovie = d.episode_name.toLowerCase() === 'full' || /^tập\s*0?1$/i.test(d.episode_name)
-          return d.progress > 30 || !isMovie
-        })
-        .map((d: DbItem) => {
-          const percent = Math.min(Math.round((d.progress / d.duration) * 100), 99)
-          return { ...d, episodeName: d.episode_name, percent, source: d.source }
-        })
+      const dbItems: WatchingItem[] = (json.data as DbItem[])
+        .map(d =>
+          toWatchingItem({
+            slug: d.slug,
+            name: d.name,
+            image: d.image,
+            episodeName: d.episode_name,
+            source: d.source,
+            progress: d.progress,
+            duration: d.duration
+          })
+        )
+        .filter((item): item is WatchingItem => item !== null)
       const merged = dbItems.length > 0 ? dbItems : getWatchingInProgress()
       return merged.slice(0, 20)
     }
@@ -264,7 +267,7 @@ export default function ContinueWatchingSection() {
                 href={getMovieDetailHref(item.slug, item.source, {
                   watch: '1',
                   ep: item.episodeName ?? '',
-                  t: String(Math.floor(item.progress))
+                  t: item.progress > 0 ? String(Math.floor(item.progress)) : undefined
                 })}
                 className='block cursor-pointer'
               >
@@ -278,19 +281,25 @@ export default function ContinueWatchingSection() {
                     unoptimized
                     className='w-full h-52 sm:h-64 object-cover group-hover/card:opacity-80 transition-opacity duration-200'
                   />
-                  {/* Percent badge */}
-                  <span
-                    className='absolute top-2 right-2 font-mono text-[11px] font-bold px-1.5 py-0.5 rounded-md border border-[var(--c-cyan)]'
-                    style={{ background: 'rgba(13,10,20,.85)', color: 'var(--c-cyan)' }}
-                  >
-                    {item.percent}%
-                  </span>
+                  {item.percent !== null && (
+                    <>
+                      {/* Percent badge */}
+                      <span
+                        className='absolute top-2 right-2 font-mono text-[11px] font-bold px-1.5 py-0.5 rounded-md border border-[var(--c-cyan)]'
+                        style={{ background: 'rgba(13,10,20,.85)', color: 'var(--c-cyan)' }}
+                      >
+                        {item.percent}%
+                      </span>
+                    </>
+                  )}
                   {/* Source badge — góc dưới phải (góc trên trái dành cho cụm nút) */}
                   <SourceBadge source={item.source} className='absolute bottom-2.5 right-2' />
-                  {/* Progress bar */}
-                  <div className='absolute bottom-0 left-0 right-0 h-1 bg-white/10'>
-                    <div className='h-full' style={{ width: `${item.percent}%`, background: 'var(--c-pink)' }} />
-                  </div>
+                  {item.percent !== null && (
+                    /* Progress bar */
+                    <div className='absolute bottom-0 left-0 right-0 h-1 bg-white/10'>
+                      <div className='h-full' style={{ width: `${item.percent}%`, background: 'var(--c-pink)' }} />
+                    </div>
+                  )}
                   {doneKey === continueKey(item) && (
                     <div className='dx-cc-done'>
                       <span className='dx-bub'>
