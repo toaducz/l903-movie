@@ -14,23 +14,28 @@ import {
 import { getMovieDetail } from '@/services/movie-service'
 import { resolveMovieSource } from '@/utils/env'
 import { saveViewHistory, saveWatchDuration, saveWatchProgress, type WatchingItem } from '@/utils/local-storage'
+import { createKeyQueue } from '@/utils/key-queue'
 import type { WatchedMovie } from '@/types/watched'
 
-const DONE_OVERLAY_MS = 600 // giữ lớp phủ "Đã xem xong!"
-const LEAVE_MS = 250 // thẻ thu khỏi hàng
+const continueKey = (item: WatchingItem) => `${item.slug}_${item.source ?? ''}`
+export { continueKey }
 
-const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
-export const continueKey = (item: WatchingItem) => `${item.slug}_${item.source ?? ''}`
+// Giữ ở module scope để Undo sau khi xóa thẻ cuối (component unmount -> remount) vẫn chờ DELETE cũ
+const historyQueue = createKeyQueue()
 
 interface Options {
-  /** Bỏ phim khỏi "Đang xem dở" (UI + localStorage + server) */
-  removeFromContinue: (item: WatchingItem) => Promise<void>
-  /** Tải lại hàng "Đang xem dở" sau khi hoàn tác */
+  /** Gỡ phim khỏi cache "Đang xem dở" ngay lập tức, trả về hàm rollback theo vị trí cũ */
+  optimisticRemove: (item: WatchingItem) => () => void
+  /** Đồng bộ xóa trên server + localStorage (chạy nền, throw khi lỗi) */
+  syncRemove: (item: WatchingItem) => Promise<void>
+  /** Tải lại hàng "Đang xem dở" khi cần đồng bộ lại sau lỗi hoàn tác */
   refreshContinue: () => void
+  /** Trạng thái đăng nhập để chặn sớm thao tác "Đã xem" và tránh gọi API thừa cho khách */
+  isAuthenticated?: boolean
 }
 
 // Khôi phục mục "Đang xem dở" với đúng tập + % cũ (localStorage + server nếu đã đăng nhập)
-export async function restoreContinue(item: WatchingItem) {
+export async function restoreContinue(item: WatchingItem, isAuthenticated = true) {
   saveViewHistory({
     name: item.name,
     image: item.image,
@@ -43,6 +48,7 @@ export async function restoreContinue(item: WatchingItem) {
     saveWatchProgress(key, item.progress)
     saveWatchDuration(key, item.duration)
   }
+  if (!isAuthenticated) return
   const res = await fetch('/api/history', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -59,45 +65,45 @@ export async function restoreContinue(item: WatchingItem) {
   if (!res.ok && res.status !== 401) throw new Error(`HTTP ${res.status}`)
 }
 
-// Luồng bấm ✓ trên thẻ "Đang xem dở": phủ "Đã xem xong!" → thẻ rời hàng → popup chấm điểm + toast Hoàn tác
-export function useFinishFromContinue({ removeFromContinue, refreshContinue }: Options) {
+// Luồng "Đang xem dở":
+// - Xoá (✕): Optimistic 0ms, không khoá hàng, rollback snapshot nếu lỗi + nối promise tránh race Undo
+// - Đã xem (✓): Minh bạch (hiện "Đang lưu..." + khoá tạm đến khi mở modal), bỏ wait cứng & không chờ DELETE
+export function useFinishFromContinue({
+  optimisticRemove,
+  syncRemove,
+  refreshContinue,
+  isAuthenticated = true
+}: Options) {
   const queryClient = useQueryClient()
   const { openRating, closeRating, showToast, refreshWatched } = useWatched()
-  const [doneKey, setDoneKey] = useState<string | null>(null)
-  const [leavingKey, setLeavingKey] = useState<string | null>(null)
+  const [savingKey, setSavingKey] = useState<string | null>(null)
 
   const finish = useCallback(
     async (item: WatchingItem) => {
-      if (doneKey || leavingKey) return
+      if (savingKey) return
+      if (!isAuthenticated) {
+        showToast({ variant: 'error', title: 'Chưa đánh dấu được', sub: 'Bạn cần đăng nhập' })
+        return
+      }
       const key = continueKey(item)
       const input = toWatchedInputFromHistory(item)
       const source = resolveMovieSource(item.source)
-      setDoneKey(key)
+      setSavingKey(key)
 
       let previous: WatchedMovie | null = null
       let entry: WatchedMovie
       try {
-        const [prev, saved] = await Promise.all([
-          queryClient.fetchQuery(getWatchedStatus(item.slug)),
-          saveWatched(input),
-          wait(DONE_OVERLAY_MS)
-        ])
-        previous = prev
-        entry = saved
+        // Tuần tự GET -> POST để previous không đọc nhầm bản ghi vừa tạo
+        previous = await queryClient.fetchQuery(getWatchedStatus(item.slug))
+        entry = await saveWatched(input)
       } catch (err) {
-        setDoneKey(null)
+        setSavingKey(null)
         showToast({ variant: 'error', title: 'Chưa đánh dấu được', sub: watchedErrorMessage(err) })
         return
       }
 
-      try {
-        setLeavingKey(key)
-        await wait(LEAVE_MS)
-        await removeFromContinue(item)
-      } finally {
-        setDoneKey(null)
-        setLeavingKey(null)
-      }
+      const rollback = optimisticRemove(item)
+      setSavingKey(null)
       refreshWatched()
 
       let undone = false
@@ -112,18 +118,35 @@ export function useFinishFromContinue({ removeFromContinue, refreshContinue }: O
         variant: 'move',
         title: 'Đã chuyển vào Đã xem',
         sub: item.name,
-        onUndo: async () => {
+        onUndo: () => {
           undone = true
           closeRating()
-          try {
-            if (previous) await saveWatched({ ...input, score: previous.score })
-            else await removeWatched(item.slug)
-            await restoreContinue(item)
-            refreshContinue()
-            refreshWatched()
-            showToast({ variant: 'undone', title: 'Đã hoàn tác', sub: 'Phim quay lại Đang xem dở' })
-          } catch {
-            showToast({ variant: 'error', title: 'Chưa hoàn tác được', sub: item.name })
+          rollback()
+          showToast({ variant: 'undone', title: 'Đã hoàn tác', sub: 'Phim quay lại Đang xem dở' })
+          void historyQueue.enqueue(key, async () => {
+            try {
+              if (previous) await saveWatched({ ...input, score: previous.score })
+              else await removeWatched(item.slug)
+              await restoreContinue(item, isAuthenticated)
+              refreshWatched()
+            } catch {
+              refreshContinue()
+              refreshWatched()
+              showToast({ variant: 'error', title: 'Chưa hoàn tác được', sub: item.name })
+            }
+          })
+        }
+      })
+
+      // Gỡ khỏi /api/history chạy nền — không chặn modal chấm điểm
+      void historyQueue.enqueue(key, async () => {
+        try {
+          await syncRemove(item)
+        } catch (err) {
+          console.error('Xóa khỏi danh sách đang xem thất bại:', err)
+          if (!undone) {
+            rollback()
+            showToast({ variant: 'error', title: 'Chưa gỡ khỏi Đang xem', sub: item.name })
           }
         }
       })
@@ -136,41 +159,60 @@ export function useFinishFromContinue({ removeFromContinue, refreshContinue }: O
         // Không bắt buộc: thiếu thể loại/quốc gia chỉ ảnh hưởng bộ lọc
       }
     },
-    [queryClient, openRating, closeRating, showToast, refreshWatched, removeFromContinue, refreshContinue, doneKey, leavingKey]
+    [
+      queryClient,
+      openRating,
+      closeRating,
+      showToast,
+      refreshWatched,
+      optimisticRemove,
+      syncRemove,
+      refreshContinue,
+      isAuthenticated,
+      savingKey
+    ]
   )
 
   const remove = useCallback(
-    async (item: WatchingItem) => {
-      if (doneKey || leavingKey) return
+    (item: WatchingItem) => {
+      if (savingKey) return
       const key = continueKey(item)
-      setLeavingKey(key)
-      await wait(LEAVE_MS)
-      try {
-        await removeFromContinue(item)
-      } catch {
-        setLeavingKey(null)
-        showToast({ variant: 'error', title: 'Chưa xoá được', sub: item.name })
-        return
-      }
-      setLeavingKey(null)
+      const rollback = optimisticRemove(item)
+      let undone = false
 
       showToast({
         variant: 'delete',
         title: 'Đã xoá khỏi Đang xem',
         sub: item.name,
-        onUndo: async () => {
-          try {
-            await restoreContinue(item)
-            refreshContinue()
-            showToast({ variant: 'undone', title: 'Đã hoàn tác', sub: 'Phim quay lại Đang xem dở' })
-          } catch {
-            showToast({ variant: 'error', title: 'Chưa hoàn tác được', sub: item.name })
+        onUndo: () => {
+          undone = true
+          rollback()
+          showToast({ variant: 'undone', title: 'Đã hoàn tác', sub: 'Phim quay lại Đang xem dở' })
+          void historyQueue.enqueue(key, async () => {
+            try {
+              await restoreContinue(item, isAuthenticated)
+            } catch {
+              refreshContinue()
+              showToast({ variant: 'error', title: 'Chưa hoàn tác được', sub: item.name })
+            }
+          })
+        }
+      })
+
+      void historyQueue.enqueue(key, async () => {
+        try {
+          await syncRemove(item)
+        } catch (err) {
+          console.error('Xóa khỏi danh sách đang xem thất bại:', err)
+          if (!undone) {
+            rollback()
+            showToast({ variant: 'error', title: 'Chưa xoá được', sub: item.name })
           }
         }
       })
     },
-    [removeFromContinue, refreshContinue, showToast, doneKey, leavingKey]
+    [optimisticRemove, syncRemove, refreshContinue, showToast, isAuthenticated, savingKey]
   )
 
-  return { finish, remove, doneKey, leavingKey }
+  return { finish, remove, savingKey }
 }

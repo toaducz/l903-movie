@@ -11,6 +11,7 @@
 - API modules: kebab-case — e.g. `get-detail-movie.tsx`, `get-list-movie-by-category.tsx`
 - Utils/lib: kebab-case hoặc camelCase — e.g. `request.ts`, `auth-helper.ts`, `local-storage.ts`, `supabase-client.ts`
 - Route Handlers: luôn `route.ts` trong thư mục tương ứng path
+- App Routes & API Routes: **bắt buộc dùng tiếng Anh (kebab-case)**, không dùng slug tiếng Việt (ví dụ `/invite/[token]`, `/room/[id]`, không dùng `/moi`, `/phong`)
 
 **Functions:**
 - camelCase — e.g. `getUserId`, `saveViewHistory`, `getDetailMovie`, `getSession`
@@ -89,8 +90,20 @@
 - Default export cho page và một số component — e.g. `export default function Home`, `export default VideoPlayer`
 - Types export cùng file với implementation — e.g. `export type DetailMovie`, `export type Episode`
 
-**Barrel Files:** Không dùng barrel (index.ts) cho api/ hay component/; import trực tiếp từ file
+**Barrel Files:** Không dùng barrel (`index.ts`) cho `api/` hay `component/`; import trực tiếp từ file (ngoại lệ duy nhất hiện có: `src/hooks/index.ts`)
+
+## UI & TypeScript Rules
+
+- **Type safety:** Tuyệt đối không dùng `any`; định nghĩa tường minh `interface` / `type` cho dữ liệu, tham số hàm và Props (destructure props ngay ở tham số).
+- **Tương tác & click:** Phần tử có thể click/tương tác (`button`, `link`, card click, dropdown…) bắt buộc có `cursor-pointer` và hiệu ứng `:hover` rõ ràng (đổi màu nền/chữ/opacity). Hành động click phải dùng `<button>`, không gắn `onClick` lên `<div>`.
+- **Hạn chế animation:** Ưu tiên UI tĩnh, phản hồi tức thì; chỉ dùng transition cơ bản cho hover/focus (ví dụ `transition-colors duration-200`).
+- **Hình ảnh & điều hướng:** Luôn dùng `<Image />` từ `next/image` (đầy đủ `alt`, `width`/`height` hoặc `fill` + wrapper `relative` + `object-cover`), không dùng `<img>`. Điều hướng nội bộ bắt buộc dùng `<Link href="...">` từ `next/link`, không dùng `<a>`.
+- **Server-First:** Mặc định Server Component; chỉ thêm `'use client'` khi cần Hooks hoặc Event Listeners. Chia nhỏ component lớn thành sub-components.
+- **Icon & Text:**
+  - Không chèn emoji/icon vào trong text (tiêu đề, label, button copy, thông báo…).
+  - Dùng icon theo chuẩn shadcn (`lucide-react`); lưu ý hiện `lucide-react` **chưa được cài** trong `package.json` (tạm thời repo đang dùng `WatchedIcon` / inline SVG — cần cài package trước khi import).
+- **Styling:** Toàn bộ dùng Tailwind CSS theo hướng mobile-first responsive.
 
 ---
 
-*Convention analysis: 2025-03-08*
+*Convention analysis: 2026-12-23*

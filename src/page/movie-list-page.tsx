@@ -6,7 +6,7 @@ import Image from 'next/image'
 import errorImage from '@/assets/error.jpg'
 import Error from '@/component/status/error'
 import type { MovieItem as Movie } from '@/types/movie'
-import { Pagination as PaginationType } from '@/api/pagination'
+import type { Pagination as PaginationType } from '@/types/pagination'
 
 interface MovieListPageProps {
   listMovie: {

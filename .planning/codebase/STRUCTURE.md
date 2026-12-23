@@ -13,6 +13,7 @@ L903-Movie/
 │   │   ├── layout.tsx    # Root layout bọc các Providers
 │   │   ├── page.tsx      # Trang chủ
 │   │   ├── detail-movie/[slug]/
+│   │   ├── invite/[token]/, room/[id]/  # Xem chung (lời mời & phòng xem)
 │   │   ├── search/, list-movie/, all-movie/, login/, profile/, nguonc/, ophim/, kkphim/, users/
 │   │   └── error.tsx, not-found.tsx
 │   ├── component/        # Reusable presentation UI components
@@ -49,12 +50,13 @@ L903-Movie/
 │   │   ├── query-provider.tsx      # TanStack QueryClientProvider
 │   │   └── watched-provider.tsx    # WatchedContext & useWatched
 │   ├── services/         # Unified Movie Service Adapter (movie-service.ts, watched-service.ts)
-│   ├── types/            # Unified movie types (MovieItem, MovieDetail, WatchedMovie, ...)
+│   ├── types/            # Unified movie & shared types (movie.ts, pagination.ts, watched.ts, ...)
 │   └── utils/            # Pure helpers & utilities
 │       ├── common.ts, env.ts, mapping.ts, request.ts, local-storage.ts, movie-link.ts, parse-srt.ts, subtitle-settings.ts
 │       ├── watched-format.ts       # Format ngày giờ hiển thị
 │       ├── watched-filters.ts      # Parsing và logic lọc URL params cho danh sách đã xem
-│       └── watched-finish.ts       # Logic kiểm tra tập cuối và ngưỡng xem xong
+│       ├── watched-finish.ts       # Logic kiểm tra tập cuối và ngưỡng xem xong
+│       └── key-queue.ts            # Hàng đợi promise tuần tự theo key (kèm key-queue.test.ts)
 ├── public/               # Static assets
 ├── next.config.ts
 ├── tsconfig.json

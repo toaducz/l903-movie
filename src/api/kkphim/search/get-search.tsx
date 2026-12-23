@@ -1,4 +1,4 @@
-import { Pagination } from '@/api/pagination'
+import { Pagination } from '@/types/pagination'
 import { Movie } from '../get-update-movie'
 import { request } from '@/utils/request'
 import { queryOptions } from '@tanstack/react-query'

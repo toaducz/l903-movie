@@ -40,7 +40,7 @@ function takeFlag(key: string): boolean {
   }
 }
 
-// Trang phòng /phong/[id]: tải phòng (404 = không phải thành viên) rồi dựng player + chat
+// Trang phòng /room/[id]: tải phòng (404 = không phải thành viên) rồi dựng player + chat
 
 export function RoomUnavailable({ title = 'Không vào được phòng này', text }: { title?: string; text?: string }) {
   return (

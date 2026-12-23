@@ -1,4 +1,4 @@
-import { Pagination } from '../pagination'
+import { Pagination } from '@/types/pagination'
 import { queryOptions } from '@tanstack/react-query'
 import { request } from '@/utils/request'
 import { kkphim } from '@/utils/env'

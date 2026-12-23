@@ -41,7 +41,7 @@ export type RoomMessage = {
   createdAt: string
 }
 
-/** Xem trước lời mời ở /moi/[token] — roomId chỉ có khi đã là thành viên */
+/** Xem trước lời mời ở /invite/[token] — roomId chỉ có khi đã là thành viên */
 export type InvitePreview = {
   name: string
   inviter: string

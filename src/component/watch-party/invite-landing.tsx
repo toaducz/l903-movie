@@ -15,7 +15,7 @@ import Avatar from './avatar'
 import Poster from './poster'
 import XcIcon from './xc-icon'
 
-// /moi/[token]: ai mời, phòng gì, đang xem gì → "Vào phòng ›"
+// /invite/[token]: ai mời, phòng gì, đang xem gì → "Vào phòng ›"
 
 function BrokenLink() {
   return (
@@ -45,7 +45,7 @@ export default function InviteLanding({ token }: { token: string }) {
 
   // Đã là thành viên → vào thẳng phòng
   useEffect(() => {
-    if (data?.isMember && data.roomId) router.replace(`/phong/${data.roomId}`)
+    if (data?.isMember && data.roomId) router.replace(`/room/${data.roomId}`)
   }, [data, router])
 
   const join = async () => {
@@ -53,7 +53,7 @@ export default function InviteLanding({ token }: { token: string }) {
     setError(null)
     try {
       const { roomId } = await joinInvite(token)
-      router.push(`/phong/${roomId}`)
+      router.push(`/room/${roomId}`)
     } catch (err) {
       setError(roomErrorMessage(err))
       setJoining(false)
@@ -64,14 +64,14 @@ export default function InviteLanding({ token }: { token: string }) {
   const switchAccount = async () => {
     await fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined)
     setUser(null)
-    window.location.href = `/login?next=${encodeURIComponent(`/moi/${token}`)}`
+    window.location.href = `/login?next=${encodeURIComponent(`/invite/${token}`)}`
   }
 
   let body
   if (!valid || isError || (!isLoading && user && !data)) body = <BrokenLink />
   else if (!loading && !user) {
     body = (
-      <Link href={`/login?next=${encodeURIComponent(`/moi/${token}`)}`} className='dx-b dx-b-pri'>
+      <Link href={`/login?next=${encodeURIComponent(`/invite/${token}`)}`} className='dx-b dx-b-pri'>
         Đăng nhập để vào phòng
       </Link>
     )
@@ -107,7 +107,7 @@ export default function InviteLanding({ token }: { token: string }) {
           </div>
         )}
         {member ? (
-          <Link href={`/phong/${data.roomId}`} className='dx-b xc-b-cy w-full !h-[52px] mt-2'>
+          <Link href={`/room/${data.roomId}`} className='dx-b xc-b-cy w-full !h-[52px] mt-2'>
             <XcIcon name='check' size={16} strokeWidth={3} />
             Mở phòng
           </Link>

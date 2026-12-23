@@ -1,4 +1,4 @@
-import { Pagination } from '@/api/pagination'
+import type { Pagination } from '@/types/pagination'
 import { Movie } from '@/api/kkphim/get-update-movie'
 import { MovieItems, Paginate } from '@/api/nguonc/get-update-movie'
 import { DetailMovie } from '@/api/kkphim/get-detail-movie'

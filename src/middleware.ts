@@ -70,7 +70,7 @@ export async function middleware(req: NextRequest) {
   // Trường hợp 1: Chưa đăng nhập hợp lệ (fake token hoặc không có) mà cố vào các trang nội dung
   if (!isAuthenticated && !isLoginPage && !isHomePage) {
     // Link mời "Xem chung" → đăng nhập xong quay lại đúng link; trang khác giữ hành vi cũ
-    const isInvite = req.nextUrl.pathname.startsWith('/moi/')
+    const isInvite = req.nextUrl.pathname.startsWith('/invite/')
     const target = new URL(isInvite ? '/login' : '/home', req.url)
     if (isInvite) target.searchParams.set('next', req.nextUrl.pathname)
     res = NextResponse.redirect(target)

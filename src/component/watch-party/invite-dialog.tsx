@@ -7,12 +7,12 @@ import { AvatarStack } from './avatar'
 import XcDialog from './xc-dialog'
 import XcIcon from './xc-icon'
 
-// Popup mời: link /moi/<token> + Copy (2s "✓ Đã copy"), mobile thêm "Chia sẻ qua…" nếu trình duyệt hỗ trợ
+// Popup mời: link /invite/<token> + Copy (2s "✓ Đã copy"), mobile thêm "Chia sẻ qua…" nếu trình duyệt hỗ trợ
 
 const COPIED_MS = 2000
 
 export const inviteUrlOf = (token: string) =>
-  typeof window === 'undefined' ? `/moi/${token}` : `${window.location.origin}/moi/${token}`
+  typeof window === 'undefined' ? `/invite/${token}` : `${window.location.origin}/invite/${token}`
 
 /** Copy vào clipboard, trả trạng thái copied trong 2s */
 export function useCopy() {

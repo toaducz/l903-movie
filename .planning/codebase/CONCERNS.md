@@ -43,6 +43,11 @@
   - Chuẩn hóa qua helper dùng chung `toWatchingItem` (`src/utils/local-storage.ts`): nếu `duration > 0` giữ nguyên ngưỡng chống nhiễu và tính `percent`; nếu `duration <= 0` chỉ cần có `episode_name` là giữ lại (`percent: null`, ẩn badge `%` và thanh progress trên card).
   - Bổ sung lưu `episode_name` khi vào `?watch=1` mặc định tập đầu (không có `ep` trên URL) và bảo toàn `episodeName` / tách trùng theo `(slug, source)` trong `saveViewHistory`.
 
+**Độ trễ thao tác trên thẻ "Đang xem dở" (`ContinueWatchingSection`):**
+- Đã giải quyết (2026-12-23):
+  - Trước đây `useFinishFromContinue` chặn cứng `DONE_OVERLAY_MS = 600ms` + `LEAVE_MS = 250ms` (bị inline `transition: 'transform .2s'` ghi đè `.dx-cc-leaving` nên thẻ giật biến mất nhưng JS vẫn chờ 250ms), `await DELETE /api/history` trước khi mở modal/hiện toast, và khoá toàn bộ hàng cả khi bấm `✕`.
+  - Đồng thời sửa 3 bug tiềm ẩn: race condition `GET /api/watched` chạy song song với `POST /api/watched` (khiến `previous` có thể đọc nhầm bản ghi vừa tạo), mất dữ liệu offline do xoá `localStorage` trước khi `DELETE` thành công + chỉ `invalidateQueries` khi lỗi, và race Undo khi `DELETE` còn đang bay (giải quyết bằng `createKeyQueue` ở `src/utils/key-queue.ts`).
+
 ## Performance & Caching
 
 **TanStack Query Invalidation:**

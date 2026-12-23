@@ -3,11 +3,11 @@ import { safeNextPath } from './safe-next-path'
 
 describe('safeNextPath', () => {
   it('giữ path nội bộ', () => {
-    expect(safeNextPath('/moi/abc')).toBe('/moi/abc')
-    expect(safeNextPath('/phong/1?x=1')).toBe('/phong/1?x=1')
+    expect(safeNextPath('/invite/abc')).toBe('/invite/abc')
+    expect(safeNextPath('/room/1?x=1')).toBe('/room/1?x=1')
   })
   it('từ chối link ngoài / mơ hồ', () => {
-    for (const raw of ['//evil.com', 'https://evil.com', '/\\evil.com', '/\tevil', '/a\\b', null, '', 'moi/abc']) {
+    for (const raw of ['//evil.com', 'https://evil.com', '/\\evil.com', '/\tevil', '/a\\b', null, '', 'invite/abc']) {
       expect(safeNextPath(raw)).toBeNull()
     }
   })

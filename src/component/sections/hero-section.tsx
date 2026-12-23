@@ -2,17 +2,14 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import type { MovieItem as Movie } from '@/types/movie'
 import { getMovieDetailHref } from '@/utils/movie-link'
 
-type Props = {
+interface Props {
   movie: Movie
 }
 
 export default function HeroSection({ movie }: Props) {
-  const router = useRouter()
-
   const normalizePosterUrl = (posterUrl: string | object | null | undefined) => {
     if (!posterUrl || typeof posterUrl === 'object') return null
     const temp = String(posterUrl).trim()
@@ -24,31 +21,31 @@ export default function HeroSection({ movie }: Props) {
   const optimizedPoster = poster || null
 
   return (
-    <section className='px-5 sm:px-10 py-10 sm:py-14'>
-      <div className='max-w-[1400px] mx-auto grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-10 lg:gap-14 items-center'>
+    <section className='w-full px-5 sm:px-10 py-8 lg:py-4 xl:py-6 lg:min-h-[calc(100dvh_-_100px)] lg:flex lg:items-center'>
+      <div className='w-full max-w-[1400px] mx-auto grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-8 lg:gap-12 xl:gap-16 items-center'>
         {/* LEFT — text */}
         <div className='pt-2'>
-          <span className='c-sticker mb-4 inline-block'>★ Đỉnh nóc · kịch trần</span>
+          <span className='c-sticker mb-3 xl:mb-4 inline-block'>★ Đỉnh nóc · kịch trần</span>
 
-          <h1 className='text-5xl sm:text-7xl font-black tracking-tighter leading-[0.9] mt-4 mb-0 text-white'>
+          <h1 className='text-4xl sm:text-6xl xl:text-7xl font-black tracking-tighter leading-[0.95] mt-3 xl:mt-4 mb-0 text-white'>
             {movie.name}
             {movie.origin_name && (
-              <span className='block text-[var(--c-pink)] mt-1' style={{ fontSize: '0.55em' }}>
+              <span className='block text-[var(--c-pink)] mt-1 font-semibold' style={{ fontSize: '0.55em' }}>
                 {movie.origin_name}
               </span>
             )}
           </h1>
 
-          <p className='text-white/70 text-base sm:text-lg leading-relaxed mt-6 mb-7 max-w-lg'>
+          <p className='text-white/70 text-sm sm:text-base xl:text-lg leading-relaxed mt-4 xl:mt-6 mb-5 xl:mb-7 max-w-lg'>
             {movie.category?.map(c => c.name).join(' · ') ?? 'Đang cập nhật thể loại...'}
             {movie.year ? ` · ${movie.year}` : ''}
           </p>
 
           {/* CTA buttons */}
-          <div className='flex gap-3 mb-6 flex-wrap'>
+          <div className='flex gap-3 mb-5 xl:mb-6 flex-wrap'>
             <Link
               href={getMovieDetailHref(movie.slug, movie.source, { watch: '1' })}
-              className='inline-flex items-center gap-2 px-6 py-3.5 rounded-xl font-black text-sm text-white transition-all duration-150
+              className='inline-flex items-center gap-2 px-6 py-3.5 rounded-xl font-black text-sm text-white transition-all duration-150 cursor-pointer
                          bg-[var(--c-pink)] hover:-translate-x-0.5 hover:-translate-y-0.5'
               style={{ boxShadow: '5px 5px 0 var(--c-yel)' }}
               onMouseEnter={e => ((e.currentTarget as HTMLElement).style.boxShadow = '7px 7px 0 var(--c-yel)')}
@@ -61,7 +58,7 @@ export default function HeroSection({ movie }: Props) {
             </Link>
             <Link
               href={getMovieDetailHref(movie.slug, movie.source)}
-              className='inline-flex items-center gap-2 px-5 py-3.5 rounded-xl font-bold text-sm text-white transition-all duration-150
+              className='inline-flex items-center gap-2 px-5 py-3.5 rounded-xl font-bold text-sm text-white transition-all duration-150 cursor-pointer
                          bg-white/8 border-2 border-white/15 hover:border-[var(--c-cyan)] hover:text-[var(--c-cyan)]'
             >
               Chi tiết phim
@@ -85,19 +82,27 @@ export default function HeroSection({ movie }: Props) {
         </div>
 
         {/* RIGHT — tilted poster */}
-        <div className='relative hidden lg:block'>
-          <div
-            className='relative aspect-[2/3] rounded-2xl overflow-hidden transition-transform duration-300 cursor-pointer'
+        <div className='relative hidden lg:flex lg:justify-end pr-4 pb-4'>
+          <Link
+            href={getMovieDetailHref(movie.slug, movie.source)}
+            className='relative aspect-[2/3] h-[min(520px,calc(100dvh_-_170px))] min-h-[300px] w-auto rounded-2xl overflow-hidden transition-transform duration-300 cursor-pointer block shrink-0'
             style={{
               transform: 'rotate(3deg)',
               boxShadow: '12px 12px 0 var(--c-pink), 22px 22px 0 var(--c-yel)'
             }}
-            onClick={() => router.push(getMovieDetailHref(movie.slug, movie.source))}
             onMouseEnter={e => ((e.currentTarget as HTMLElement).style.transform = 'rotate(0deg)')}
             onMouseLeave={e => ((e.currentTarget as HTMLElement).style.transform = 'rotate(3deg)')}
           >
             {optimizedPoster ? (
-              <Image src={optimizedPoster} alt={movie.name} fill className='object-cover' unoptimized priority />
+              <Image
+                src={optimizedPoster}
+                alt={movie.name}
+                fill
+                sizes='(max-width: 1280px) 320px, 380px'
+                className='object-cover'
+                unoptimized
+                priority
+              />
             ) : (
               <div className='w-full h-full bg-gradient-to-br from-[var(--c-pink)] to-[var(--c-bg)]' />
             )}
@@ -114,7 +119,7 @@ export default function HeroSection({ movie }: Props) {
             <span className='absolute bottom-4 left-4 text-[10px] font-mono px-2 py-1 tracking-widest border border-[var(--c-cyan)] text-[var(--c-cyan)] bg-[var(--c-bg)]/80'>
               L903.PICK
             </span>
-          </div>
+          </Link>
         </div>
       </div>
     </section>

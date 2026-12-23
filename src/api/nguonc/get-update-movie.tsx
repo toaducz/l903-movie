@@ -1,6 +1,6 @@
 import { queryOptions } from '@tanstack/react-query'
 import { request } from '@/utils/request'
-import { Pagination } from '../pagination'
+import { Pagination } from '@/types/pagination'
 import { nguonc } from '@/utils/env'
 import { mapPaginate, mapMovieItemToMovie } from '@/utils/mapping'
 

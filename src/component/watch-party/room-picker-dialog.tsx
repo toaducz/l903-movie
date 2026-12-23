@@ -106,7 +106,7 @@ export default function RoomPickerDialog({ movie, episode, synced, onClose }: Pr
         setFlag(`xc-open:${roomId}`)
       }
       if (isNew) setFlag(`xc-new:${roomId}`)
-      router.push(`/phong/${roomId}`)
+      router.push(`/room/${roomId}`)
     } catch (err) {
       setError(roomErrorMessage(err))
       setBusy(false)

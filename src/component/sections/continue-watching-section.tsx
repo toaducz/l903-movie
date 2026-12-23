@@ -8,6 +8,7 @@ import { getWatchingInProgress, removeFromViewHistory, toWatchingItem, WatchingI
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import SourceBadge from '@/component/item/source-badge'
 import WatchedIcon from '@/component/watched/watched-icon'
+import { useAuth } from '@/providers/auth-provider'
 import { continueKey, useFinishFromContinue } from '@/hooks/use-finish-from-continue'
 import { getMovieDetailHref } from '@/utils/movie-link'
 
@@ -92,28 +93,41 @@ export default function ContinueWatchingSection() {
   const [canScrollRight, setCanScrollRight] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const queryClient = useQueryClient()
+  const { user } = useAuth()
 
-  const removeFromContinue = async (item: WatchingItem) => {
-    const isSame = (x: WatchingItem) => x.slug === item.slug && x.source === item.source
-    // Ẩn ngay trên UI, xóa cả localStorage để không bị fallback hiện lại
-    queryClient.setQueryData<WatchingItem[]>(['continue_watching'], prev => (prev ?? []).filter(x => !isSame(x)))
-    removeFromViewHistory(item.slug, item.episodeName, item.source)
-
-    const params = new URLSearchParams({ slug: item.slug })
-    if (item.source) params.set('source', item.source)
-    try {
-      const res = await fetch(`/api/history?${params.toString()}`, { method: 'DELETE' })
-      if (!res.ok && res.status !== 401) throw new Error(`HTTP ${res.status}`)
-    } catch (err) {
-      console.error('Xóa khỏi danh sách đang xem thất bại:', err)
-      queryClient.invalidateQueries({ queryKey: ['continue_watching'] })
-      throw err
+  const optimisticRemove = (item: WatchingItem) => {
+    const isSame = (x: WatchingItem) => x.slug === item.slug && (x.source ?? '') === (item.source ?? '')
+    const prev = queryClient.getQueryData<WatchingItem[]>(['continue_watching']) ?? []
+    const index = prev.findIndex(isSame)
+    queryClient.setQueryData<WatchingItem[]>(['continue_watching'], list => (list ?? []).filter(x => !isSame(x)))
+    return () => {
+      if (index === -1) return
+      queryClient.setQueryData<WatchingItem[]>(['continue_watching'], list => {
+        const current = list ?? []
+        if (current.some(isSame)) return current
+        const next = [...current]
+        next.splice(Math.min(index, next.length), 0, item)
+        return next
+      })
     }
   }
 
-  const { finish, remove, doneKey, leavingKey } = useFinishFromContinue({
-    removeFromContinue,
-    refreshContinue: () => queryClient.invalidateQueries({ queryKey: ['continue_watching'] })
+  const syncRemove = async (item: WatchingItem) => {
+    if (user) {
+      const params = new URLSearchParams({ slug: item.slug })
+      if (item.source) params.set('source', item.source)
+      const res = await fetch(`/api/history?${params.toString()}`, { method: 'DELETE' })
+      if (!res.ok && res.status !== 401) throw new Error(`HTTP ${res.status}`)
+    }
+    // Chỉ xóa localStorage sau khi server xác nhận để không mất dữ liệu khi lỗi mạng
+    removeFromViewHistory(item.slug, item.episodeName, item.source)
+  }
+
+  const { finish, remove, savingKey } = useFinishFromContinue({
+    optimisticRemove,
+    syncRemove,
+    refreshContinue: () => queryClient.invalidateQueries({ queryKey: ['continue_watching'] }),
+    isAuthenticated: Boolean(user)
   })
 
   const { data: items = [], isLoading } = useQuery({
@@ -229,120 +243,120 @@ export default function ContinueWatchingSection() {
           </button>
         )}
         <div ref={scrollRef} className='flex gap-4 overflow-x-auto pb-2 no-scrollbar'>
-          {items.map((item, i) => (
-            <div
-              key={continueKey(item)}
-              className={`dx-cc relative flex-shrink-0 w-36 sm:w-44 group/card ${
-                leavingKey === continueKey(item) ? 'dx-cc-leaving' : ''
-              }`}
-              style={{
-                transform: i % 2 === 0 ? 'rotate(-1deg)' : 'rotate(1deg)',
-                transition: 'transform .2s'
-              }}
-              onMouseEnter={e => ((e.currentTarget as HTMLElement).style.transform = 'rotate(0deg) scale(1.04)')}
-              onMouseLeave={e =>
-                ((e.currentTarget as HTMLElement).style.transform = i % 2 === 0 ? 'rotate(-1deg)' : 'rotate(1deg)')
-              }
-            >
-              {/* Cụm nút góc trên trái: ✓ Xem xong · X Xoá (ngoài Link để không điều hướng) */}
-              {doneKey !== continueKey(item) && leavingKey !== continueKey(item) && (
-                <div className='dx-cc-acts'>
-                  <button
-                    type='button'
-                    className='dx-ib dx-ib-ok cursor-pointer'
-                    aria-label={`Đánh dấu xem xong ${item.name}`}
-                    onClick={() => finish(item)}
-                    disabled={Boolean(doneKey || leavingKey)}
-                  >
-                    <WatchedIcon name='check' size={15} strokeWidth={3} />
-                    <span className='dx-tip' aria-hidden='true'>
-                      Xem xong
-                    </span>
-                  </button>
-                  <button
-                    type='button'
-                    className='dx-ib dx-ib-x cursor-pointer'
-                    aria-label={`Xoá ${item.name} khỏi Đang xem`}
-                    title='Xoá khỏi Đang xem'
-                    onClick={() => remove(item)}
-                    disabled={Boolean(doneKey || leavingKey)}
-                  >
-                    <WatchedIcon name='x' size={13} strokeWidth={2.6} />
-                  </button>
-                </div>
-              )}
-              <Link
-                href={getMovieDetailHref(item.slug, item.source, {
-                  watch: '1',
-                  ep: item.episodeName ?? '',
-                  t: item.progress > 0 ? String(Math.floor(item.progress)) : undefined
-                })}
-                className='block cursor-pointer'
+          {items.map((item, i) => {
+            const key = continueKey(item)
+            const isSaving = savingKey === key
+            return (
+              <div
+                key={key}
+                className='dx-cc relative flex-shrink-0 w-36 sm:w-44 group/card'
+                style={{
+                  transform: i % 2 === 0 ? 'rotate(-1deg)' : 'rotate(1deg)',
+                  transition: 'transform .2s'
+                }}
+                onMouseEnter={e => ((e.currentTarget as HTMLElement).style.transform = 'rotate(0deg) scale(1.04)')}
+                onMouseLeave={e =>
+                  ((e.currentTarget as HTMLElement).style.transform = i % 2 === 0 ? 'rotate(-1deg)' : 'rotate(1deg)')
+                }
               >
-                {/* Art + progress */}
-                <div className='relative rounded-xl overflow-hidden border border-white/10 bg-[var(--c-card)]'>
-                  <Image
-                    src={item.image || 'https://via.placeholder.com/400x600?text=No+Poster'}
-                    alt={item.name}
-                    width={176}
-                    height={264}
-                    unoptimized
-                    className='w-full h-52 sm:h-64 object-cover group-hover/card:opacity-80 transition-opacity duration-200'
-                  />
-                  {item.percent !== null && (
-                    <>
-                      {/* Percent badge */}
-                      <span
-                        className='absolute top-2 right-2 font-mono text-[11px] font-bold px-1.5 py-0.5 rounded-md border border-[var(--c-cyan)]'
-                        style={{ background: 'rgba(13,10,20,.85)', color: 'var(--c-cyan)' }}
-                      >
-                        {item.percent}%
+                {/* Cụm nút góc trên trái: ✓ Xem xong · X Xoá (ngoài Link để không điều hướng) */}
+                {!isSaving && (
+                  <div className='dx-cc-acts'>
+                    <button
+                      type='button'
+                      className='dx-ib dx-ib-ok cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'
+                      aria-label={`Đánh dấu xem xong ${item.name}`}
+                      onClick={() => finish(item)}
+                      disabled={Boolean(savingKey)}
+                    >
+                      <WatchedIcon name='check' size={15} strokeWidth={3} />
+                      <span className='dx-tip' aria-hidden='true'>
+                        Xem xong
                       </span>
-                    </>
-                  )}
-                  {/* Source badge — góc dưới phải (góc trên trái dành cho cụm nút) */}
-                  <SourceBadge source={item.source} className='absolute bottom-2.5 right-2' />
-                  {item.percent !== null && (
-                    /* Progress bar */
-                    <div className='absolute bottom-0 left-0 right-0 h-1 bg-white/10'>
-                      <div className='h-full' style={{ width: `${item.percent}%`, background: 'var(--c-pink)' }} />
-                    </div>
-                  )}
-                  {doneKey === continueKey(item) && (
-                    <div className='dx-cc-done'>
-                      <span className='dx-bub'>
-                        <WatchedIcon name='check' size={26} strokeWidth={3} />
-                      </span>
-                      Đã xem xong!
-                    </div>
-                  )}
-                  {/* Play hover */}
-                  <div className='absolute inset-0 flex items-center justify-center opacity-0 group-hover/card:opacity-100 transition-opacity duration-200'>
-                    <div className='bg-black/60 rounded-full p-2'>
-                      <svg
-                        xmlns='http://www.w3.org/2000/svg'
-                        className='h-8 w-8 text-white'
-                        viewBox='0 0 20 20'
-                        fill='currentColor'
-                      >
-                        <path
-                          fillRule='evenodd'
-                          d='M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z'
-                          clipRule='evenodd'
-                        />
-                      </svg>
+                    </button>
+                    <button
+                      type='button'
+                      className='dx-ib dx-ib-x cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'
+                      aria-label={`Xoá ${item.name} khỏi Đang xem`}
+                      title='Xoá khỏi Đang xem'
+                      onClick={() => remove(item)}
+                      disabled={Boolean(savingKey)}
+                    >
+                      <WatchedIcon name='x' size={13} strokeWidth={2.6} />
+                    </button>
+                  </div>
+                )}
+                <Link
+                  href={getMovieDetailHref(item.slug, item.source, {
+                    watch: '1',
+                    ep: item.episodeName ?? '',
+                    t: item.progress > 0 ? String(Math.floor(item.progress)) : undefined
+                  })}
+                  className='block cursor-pointer'
+                >
+                  {/* Art + progress */}
+                  <div className='relative rounded-xl overflow-hidden border border-white/10 bg-[var(--c-card)]'>
+                    <Image
+                      src={item.image || 'https://via.placeholder.com/400x600?text=No+Poster'}
+                      alt={item.name}
+                      width={176}
+                      height={264}
+                      unoptimized
+                      className='w-full h-52 sm:h-64 object-cover group-hover/card:opacity-80 transition-opacity duration-200'
+                    />
+                    {item.percent !== null && (
+                      <>
+                        {/* Percent badge */}
+                        <span
+                          className='absolute top-2 right-2 font-mono text-[11px] font-bold px-1.5 py-0.5 rounded-md border border-[var(--c-cyan)]'
+                          style={{ background: 'rgba(13,10,20,.85)', color: 'var(--c-cyan)' }}
+                        >
+                          {item.percent}%
+                        </span>
+                      </>
+                    )}
+                    {/* Source badge — góc dưới phải (góc trên trái dành cho cụm nút) */}
+                    <SourceBadge source={item.source} className='absolute bottom-2.5 right-2' />
+                    {item.percent !== null && (
+                      /* Progress bar */
+                      <div className='absolute bottom-0 left-0 right-0 h-1 bg-white/10'>
+                        <div className='h-full' style={{ width: `${item.percent}%`, background: 'var(--c-pink)' }} />
+                      </div>
+                    )}
+                    {isSaving && (
+                      <div className='dx-cc-done' aria-live='polite'>
+                        <span className='dx-spin' aria-hidden='true' />
+                        Đang lưu...
+                      </div>
+                    )}
+                    {/* Play hover */}
+                    <div className='absolute inset-0 flex items-center justify-center opacity-0 group-hover/card:opacity-100 transition-opacity duration-200'>
+                      <div className='bg-black/60 rounded-full p-2'>
+                        <svg
+                          xmlns='http://www.w3.org/2000/svg'
+                          className='h-8 w-8 text-white'
+                          viewBox='0 0 20 20'
+                          fill='currentColor'
+                        >
+                          <path
+                            fillRule='evenodd'
+                            d='M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z'
+                            clipRule='evenodd'
+                          />
+                        </svg>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Text */}
-                <div className='mt-2.5 px-0.5'>
-                  <p className='text-white text-[13px] font-bold line-clamp-1'>{item.name}</p>
-                  <p className='text-white/40 text-[11px] mt-0.5 font-mono'>{item.episodeName}</p>
-                </div>
-              </Link>
-            </div>
-          ))}
+                  {/* Text */}
+                  <div className='mt-2.5 px-0.5'>
+                    <p className='text-white text-[13px] font-bold line-clamp-1'>{item.name}</p>
+                    <p className='text-white/40 text-[11px] mt-0.5 font-mono'>{item.episodeName}</p>
+                  </div>
+                </Link>
+              </div>
+            )
+          })}
         </div>
       </div>
     </div>

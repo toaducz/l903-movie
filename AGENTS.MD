@@ -35,62 +35,13 @@ Never cut: validation at trust boundaries, error handling that prevents data los
 
 Check typesafe and check lint + build
 
----
+## Codebase Docs
 
-## Tóm tắt Tái cấu trúc Kiến trúc Hệ thống (2026-10-23)
+Kiến trúc, cấu trúc thư mục, conventions và các lưu ý/lịch sử cập nhật đều nằm trong `.planning/codebase/` — đọc trước khi sửa và ghi chú lại vào đó thay vì chép changelog vào `AGENTS.md`:
 
-### Mục tiêu:
-Dọn dẹp sự lộn xộn trong source code, chuyển đổi sang Clean Layered Architecture chuẩn Next.js (App Router) + TypeScript + Tailwind CSS:
-1. Giải quyết triệt để tình trạng hook và utility bị nhét chung trong thư mục component (`src/component/watched/`).
-2. Tách biệt rõ ràng 5 tầng: UI Components, Custom Hooks, Context Providers, Utilities (Pure functions), và Backend Libs/Database Client.
-3. Sửa lỗi chính tả và chuẩn hóa import (`supabase-client.ts`).
-
-### Các thay đổi chi tiết:
-
-1. **Khởi tạo tầng `src/hooks/` tập trung:**
-   - [src/hooks/use-is-mobile.ts](file:///d:/Personal%20Project/L903-Movie/src/hooks/use-is-mobile.ts): Hook responsive dùng chung cho toàn bộ app (`<= 639px`), chuyển từ `src/component/watched/use-is-mobile.ts`.
-   - [src/hooks/use-mark-watched.ts](file:///d:/Personal%20Project/L903-Movie/src/hooks/use-mark-watched.ts): Hook đánh dấu đã xem và kích hoạt modal chấm điểm, chuyển từ `src/component/watched/use-mark-watched.ts`.
-   - [src/hooks/use-finish-from-continue.ts](file:///d:/Personal%20Project/L903-Movie/src/hooks/use-finish-from-continue.ts): Hook xử lý chuyển phim từ "Đang xem dở" sang "Đã xem", chuyển từ `src/component/watched/use-finish-from-continue.ts`.
-   - [src/hooks/use-finish-banner.ts](file:///d:/Personal%20Project/L903-Movie/src/hooks/use-finish-banner.ts): Tách logic điều kiện hiển thị banner kết phim ra khỏi file UI `finish-banner.tsx`.
-   - [src/hooks/use-auth.ts](file:///d:/Personal%20Project/L903-Movie/src/hooks/use-auth.ts) & [src/hooks/use-watched.ts](file:///d:/Personal%20Project/L903-Movie/src/hooks/use-watched.ts): Export các hooks truy xuất context tiện lợi.
-   - [src/hooks/index.ts](file:///d:/Personal%20Project/L903-Movie/src/hooks/index.ts): Barrel export toàn bộ hooks.
-
-2. **Khởi tạo tầng `src/providers/` quản lý Context:**
-   - [src/providers/auth-provider.tsx](file:///d:/Personal%20Project/L903-Movie/src/providers/auth-provider.tsx): Chuyển từ `src/app/auth-provider.tsx`.
-   - [src/providers/query-provider.tsx](file:///d:/Personal%20Project/L903-Movie/src/providers/query-provider.tsx): Chuyển từ `src/app/provider.tsx`.
-   - [src/providers/watched-provider.tsx](file:///d:/Personal%20Project/L903-Movie/src/providers/watched-provider.tsx): Chuyển từ `src/component/watched/watched-provider.tsx`.
-   - Cập nhật [src/app/layout.tsx](file:///d:/Personal%20Project/L903-Movie/src/app/layout.tsx) và toàn bộ callers sang đường dẫn mới.
-
-3. **Chuyển các hàm thuần túy (Pure Functions) về `src/utils/`:**
-   - [src/utils/watched-format.ts](file:///d:/Personal%20Project/L903-Movie/src/utils/watched-format.ts): Hàm format ngày xem (`formatWatchedDate`), chuyển từ `src/component/watched/watched-format.ts`.
-   - [src/utils/watched-filters.ts](file:///d:/Personal%20Project/L903-Movie/src/utils/watched-filters.ts): Logic parse URLSearchParams, lọc và sort danh sách đã xem, chuyển từ `src/component/watched/profile/watched-filters.ts`.
-   - [src/utils/watched-finish.ts](file:///d:/Personal%20Project/L903-Movie/src/utils/watched-finish.ts): Hằng số `FINISH_THRESHOLD` và hàm `isFinalEpisode`, chuyển từ `src/lib/watched-finish.ts`.
-
-4. **Tái quy hoạch thư mục `src/component/`:**
-   - `src/component/watched/`: Chỉ còn chứa đúng 6 UI Components thuần túy (`bottom-sheet.tsx`, `finish-banner.tsx`, `rating-dialog.tsx`, `watched-button.tsx`, `watched-icon.tsx`, `watched-toast.tsx`).
-   - `src/component/profile/watched/`: Gom toàn bộ UI components của tab Đã xem trang cá nhân (`watched-view.tsx`, `watched-card.tsx`, `watched-toolbar.tsx`, `watched-pagination.tsx`, `watched-action-sheet.tsx`, `watched-states.tsx`, `facet-dropdown.tsx`) vào đúng vị trí trực thuộc `profile/`.
-
-5. **Sửa lỗi chính tả & chuẩn hóa Client Database:**
-   - Đổi tên `src/lib/supabase-cient.ts` → [src/lib/supabase-client.ts](file:///d:/Personal%20Project/L903-Movie/src/lib/supabase-client.ts).
-   - Cập nhật đồng bộ toàn bộ 13 route handlers và helper liên quan sang `@/lib/supabase-client`.
-
-6. **Kiểm tra và xác thực (Verification):**
-   - Đã chạy `pnpm build` thành công 100% (exit code 0), compile 38 static/dynamic routes sạch sẽ không có lỗi TypeScript hay build.
-
----
-
-## Cập nhật Đang xem dở đa nguồn (2026-12-15)
-
-### Mục tiêu:
-Cho phép `ContinueWatchingSection` trên trang chủ hiển thị phim đang xem từ mọi nguồn (`vsmov`, `nguonc`, `kkphim`, `ophim`), không còn bị lọc mất các nguồn iframe không đo được `progress`/`duration`.
-
-### Thay đổi chính:
-1. [src/utils/local-storage.ts](file:///d:/Personal%20Project/L903-Movie/src/utils/local-storage.ts):
-   - Đổi `WatchingItem.percent` thành `number | null` và tách helper dùng chung `toWatchingItem`: có `duration > 0` thì giữ rule lọc `Full`/`Tập 1` (`progress > 30`) và tính `percent`; `duration <= 0` chỉ cần có `episodeName` là giữ lại (`percent: null`).
-   - `saveViewHistory` và `removeFromViewHistory` khóa theo `(slug, source)` và giữ lại `episodeName` cũ nếu lần mở trang chi tiết chưa chọn tập.
-2. [src/component/sections/continue-watching-section.tsx](file:///d:/Personal%20Project/L903-Movie/src/component/sections/continue-watching-section.tsx):
-   - Dùng `toWatchingItem` cho dữ liệu `/api/history`.
-   - Khi `item.percent === null`, ẩn badge `%` và thanh progress bar; chỉ truyền query `t` khi `item.progress > 0`.
-3. [src/app/detail-movie/[slug]/page.tsx](file:///d:/Personal%20Project/L903-Movie/src/app/detail-movie/%5Bslug%5D/page.tsx):
-   - Gom logic lưu lịch sử tập vào `persistEpisodeHistory` và ghi nhận tập đầu khi mở `?watch=1` không kèm `ep` (ví dụ bấm "Xem ngay" từ Hero trên nguồn iframe).
+- [ARCHITECTURE.md](.planning/codebase/ARCHITECTURE.md): Kiến trúc tổng thể, data flow, các luồng chính.
+- [STRUCTURE.md](.planning/codebase/STRUCTURE.md): Cấu trúc thư mục (`src/providers`, `src/hooks`, `src/component`, `src/utils`, `src/lib`).
+- [CONCERNS.md](.planning/codebase/CONCERNS.md): Tech debt, bug đã xử lý, performance & caching.
+- [CONVENTIONS.md](.planning/codebase/CONVENTIONS.md): Quy ước đặt tên, format, error handling.
+- [STACK.md](.planning/codebase/STACK.md), [INTEGRATIONS.md](.planning/codebase/INTEGRATIONS.md), [TESTING.md](.planning/codebase/TESTING.md): Tech stack, tích hợp ngoài, kiểm thử.
 

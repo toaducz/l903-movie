@@ -36,7 +36,7 @@
 
 **API / Data layer (Low-level client):**
 - Purpose: Định nghĩa các hàm fetch API chi tiết cho từng nhà cung cấp
-- Location: `src/api/kkphim/`, `src/api/ophim/`, `src/api/nguonc/`, `src/api/pagination.tsx`
+- Location: `src/api/kkphim/`, `src/api/ophim/`, `src/api/nguonc/` (type `Pagination` nằm ở `src/types/pagination.ts`)
 - Contains: `queryOptions()`, types riêng của từng nguồn, gọi `request()`
 
 **BFF (Route Handlers):**
@@ -87,6 +87,9 @@
 1. **Nguồn có player riêng (`kkphim` / `m3u8`):** `VideoPlayer` gửi `progress` + `duration` định kỳ lên `/api/history` và `localStorage`. `toWatchingItem` (`src/utils/local-storage.ts`) áp dụng lọc nhiễu `Full` / `Tập 1` (`progress > 30`), tính `percent`, hiển thị badge `%` và thanh tiến độ.
 2. **Nguồn phát iframe (`vsmov`, `nguonc` embed, link dự phòng):** Không có `onProgress` nên `progress = 0, duration = 0`. Chỉ cần có `episode_name` (lưu qua `persistEpisodeHistory` khi chọn tập, auto-play hoặc mở `?watch=1` mặc định tập đầu), `toWatchingItem` trả về `percent: null`; card ẩn badge `%` / thanh tiến độ và chỉ hiển thị `SourceBadge` + tên tập.
 3. **Tách trùng theo `(slug, source)`:** `saveViewHistory` và `removeFromViewHistory` trong `localStorage` khớp khóa `(slug, source)` đồng bộ với `watch_history` trên Supabase, đồng thời giữ lại `episodeName` cũ khi mở lại trang chi tiết chưa chọn tập.
+4. **Cơ chế thao tác `✕` / `✓` trên thẻ (2026-12-23):**
+   - **Xoá (`✕`):** Optimistic UI 0ms (`optimisticRemove` lưu snapshot theo vị trí cũ để rollback khi lỗi, chỉ xoá `localStorage` sau khi server xác nhận hoặc user là khách), không khoá các thẻ khác; các lệnh `DELETE /api/history` và `POST /api/history` (Hoàn tác) đi qua `createKeyQueue` (`src/utils/key-queue.ts`) ở module scope để cùng 1 `(slug, source)` luôn chạy tuần tự kể cả khi thẻ cuối làm component unmount/remount.
+   - **Đánh dấu đã xem (`✓`):** Minh bạch (chặn sớm `!user`, hiện overlay `.dx-spin` *"Đang lưu..."* và khoá tạm các nút cho tới khi mở `RatingDialog`), bỏ hoàn toàn delay cứng (`wait(600)`/`wait(250)`), chạy tuần tự `GET /api/watched?slug=...` → `POST /api/watched` để tránh race condition của `previous`, và đẩy `DELETE /api/history` chạy nền không chặn modal.
 
 ---
 

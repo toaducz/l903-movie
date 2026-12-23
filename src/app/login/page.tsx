@@ -8,7 +8,7 @@ import Loading from '@/component/status/loading'
 import LoginAnimation from '@/component/login/login-animation'
 import { safeNextPath } from '@/lib/safe-next-path'
 
-// Trang cần quay lại sau đăng nhập (vd link mời /moi/...) — đọc từ URL lúc dùng, tránh cần Suspense cho useSearchParams
+// Trang cần quay lại sau đăng nhập (vd link mời /invite/...) — đọc từ URL lúc dùng, tránh cần Suspense cho useSearchParams
 const readNextPath = () => safeNextPath(new URLSearchParams(window.location.search).get('next')) ?? '/'
 
 type Credentials = {
