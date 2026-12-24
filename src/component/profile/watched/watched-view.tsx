@@ -51,7 +51,9 @@ export default function WatchedView({ userId: propUserId }: WatchedViewProps = {
     ? Boolean(user?.id && user.id === effectiveUserId)
     : Boolean(user?.id)
 
-  const summary = useQuery(getWatchedSummary(true, effectiveUserId))
+  // Dùng chung queryKey với ProfileShell ('me' cho chính chủ, targetId cho người khác) để tránh fetch summary trùng
+  const summaryUserId = isOwner ? undefined : effectiveUserId
+  const summary = useQuery(getWatchedSummary(true, summaryUserId))
   const list = useQuery({
     ...getWatchedList({ ...toListQuery(filters), userId: effectiveUserId }),
     placeholderData: keepPreviousData
@@ -80,7 +82,8 @@ export default function WatchedView({ userId: propUserId }: WatchedViewProps = {
   }
 
   const total = summary.data?.total ?? 0
-  const loadingFirst = summary.isPending || (list.isPending && !list.data)
+  // Không chặn lưới phim theo summary (header pill tự có skeleton riêng)
+  const loadingFirst = list.isPending && !list.data
   const categoryName = summary.data?.categories.find(c => c.slug === filters.category)?.name
   const countryName = summary.data?.countries.find(c => c.slug === filters.country)?.name
   const error = summary.error ?? list.error

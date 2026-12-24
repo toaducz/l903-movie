@@ -76,20 +76,9 @@ export default function ProfileShell({ children, targetUserId: propTargetUserId 
     staleTime: 2 * 60 * 1000
   })
 
-  // 3. Watched summary (chỉ fetch khi là chính chủ hoặc người đó mở public)
+  // 3. Watched summary (dùng chung queryKey với WatchedView để tránh gọi /api/watched?summary=1 hai lần)
   const shouldFetchWatched = isOwner ? loggedIn : Boolean(publicProfile?.privacy.is_watched_public)
-  const { data: watchedSummary } = useQuery({
-    ...getWatchedSummary(shouldFetchWatched),
-    queryKey: ['watched', 'summary', effectiveUserId],
-    queryFn: async () => {
-      const url = isOwner ? '/api/watched?summary=1' : `/api/watched?user_id=${targetUserId}&summary=1`
-      const res = await fetch(url)
-      if (!res.ok) return null
-      return res.json()
-    },
-    enabled: shouldFetchWatched,
-    staleTime: 2 * 60 * 1000
-  })
+  const { data: watchedSummary } = useQuery(getWatchedSummary(shouldFetchWatched, isOwner ? undefined : targetUserId))
 
   const basePath = isOwner ? '/profile' : `/profile/${targetUserId}`
   const isHistoryActive = pathname.endsWith('/history')

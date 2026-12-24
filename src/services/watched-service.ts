@@ -45,6 +45,7 @@ export const getWatchedStatus = (slug: string, enabled = true) =>
 export const getWatchedList = (params: Partial<WatchedListQuery> & { userId?: string } = {}) =>
   queryOptions<WatchedListResponse>({
     queryKey: [WATCHED_QUERY_KEY, 'list', params],
+    staleTime: 60 * 1000,
     queryFn: () => {
       const query = new URLSearchParams({
         ...(params.userId && { user_id: params.userId }),
@@ -63,6 +64,7 @@ export const getWatchedList = (params: Partial<WatchedListQuery> & { userId?: st
 export const getWatchedSummary = (enabled = true, userId?: string) =>
   queryOptions<WatchedSummary>({
     queryKey: [WATCHED_QUERY_KEY, 'summary', userId ?? 'me'],
+    staleTime: 2 * 60 * 1000,
     queryFn: () =>
       callWatchedApi<WatchedSummary>({
         query: new URLSearchParams({

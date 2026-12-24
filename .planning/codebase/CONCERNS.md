@@ -48,6 +48,12 @@
   - Trước đây `useFinishFromContinue` chặn cứng `DONE_OVERLAY_MS = 600ms` + `LEAVE_MS = 250ms` (bị inline `transition: 'transform .2s'` ghi đè `.dx-cc-leaving` nên thẻ giật biến mất nhưng JS vẫn chờ 250ms), `await DELETE /api/history` trước khi mở modal/hiện toast, và khoá toàn bộ hàng cả khi bấm `✕`.
   - Đồng thời sửa 3 bug tiềm ẩn: race condition `GET /api/watched` chạy song song với `POST /api/watched` (khiến `previous` có thể đọc nhầm bản ghi vừa tạo), mất dữ liệu offline do xoá `localStorage` trước khi `DELETE` thành công + chỉ `invalidateQueries` khi lỗi, và race Undo khi `DELETE` còn đang bay (giải quyết bằng `createKeyQueue` ở `src/utils/key-queue.ts`).
 
+**Độ trễ & fetch trùng trên `/profile/watched` (`WatchedProvider`, `WatchedView`, `ProfileShell`):**
+- Đã giải quyết (2026-12-24):
+  - `deleteWatched` trước đây chờ `DELETE /api/watched` rồi mới chờ `refreshWatched()` xong mới ẩn thẻ và hiện toast Hoàn tác; `onUndo` cũng chờ toàn bộ request mới phản hồi. Nay chuyển sang **Optimistic UI 0ms** giống luồng `✕` của Đang xem dở: snapshot & cập nhật ngay các cache chính chủ (`list`, `rated`, `status`, `summary`), hiện toast Hoàn tác ngay, chạy `DELETE` / restore nền qua `createKeyQueue` (chống race Undo) và rollback snapshot khi lỗi.
+  - `handleSaved` vá ngay điểm/ghi chú mới vào các `list` query đã cache trước khi `refreshWatched()` refetch nền (popup `RatingDialog` vẫn giữ trạng thái *"Đang lưu..."* minh bạch).
+  - `WatchedView` bỏ chặn lưới phim theo `summary.isPending` (header pill tự có skeleton riêng); thống nhất `queryKey` của `getWatchedSummary` (`'me'` cho chính chủ, `targetUserId` cho người khác) giữa `ProfileShell` và `WatchedView` để hết gọi `/api/watched?summary=1` 2 lần; bổ sung `staleTime` (`60s` cho `getWatchedList`, `2m` cho `getWatchedSummary`).
+
 ## Performance & Caching
 
 **TanStack Query Invalidation:**
